@@ -46,14 +46,23 @@
       <h1>Criar atividade a partir do link</h1>
       <div class="card">
         <div class="msg msg-info">
-          Não conseguimos obter a transcrição automaticamente de forma confiável para links do YouTube em geral.
-          Cole abaixo um pequeno trecho da transcrição (uma frase por linha) para montar a atividade.
+          A busca automática não está disponível para este vídeo agora. Mas colar manualmente é rápido — o próprio YouTube já gera a transcrição pronta, com os tempos certos.
         </div>
         <p class="small-note">
-          Formato de cada linha: <code>minuto:segundo-minuto:segundo | frase em inglês | tradução</code><br>
-          Exemplo: <code>0:00-0:03 | I usually wake up at five. | Eu geralmente acordo às cinco.</code>
+          <strong>Como pegar a transcrição no YouTube:</strong> abaixo do vídeo, clique em "Mais" (ou nos três pontinhos "···") → <strong>Mostrar transcrição</strong>. Um painel abre do lado com o texto todo. Clique em qualquer linha dele, aperte <strong>Ctrl+A</strong> (selecionar tudo) e <strong>Ctrl+C</strong> (copiar). Depois é só colar aqui embaixo, sem precisar arrumar nada.
         </p>
-        <textarea class="manual-transcript" id="manual-transcript-input" placeholder="0:00-0:03 | I usually wake up at five. | Eu geralmente acordo às cinco."></textarea>
+        <div class="field">
+          <label for="input-en-transcript">Cole aqui a transcrição em inglês (copiada do YouTube)</label>
+          <textarea class="manual-transcript" id="input-en-transcript" placeholder="0:00
+I usually wake up at five.
+0:03
+Then I take a shower.
+..."></textarea>
+        </div>
+        <div class="field">
+          <label for="input-pt-transcript">Tradução em português (opcional)</label>
+          <textarea class="manual-transcript" id="input-pt-transcript" placeholder="Dica: cole o texto acima no Google Tradutor, e cole aqui o resultado — uma frase por linha, na mesma ordem."></textarea>
+        </div>
         <div class="field" style="margin-top:14px;">
           <label for="input-activity-title">Nome desta atividade (para você reconhecer depois)</label>
           <input type="text" id="input-activity-title" placeholder="Ex: Entrevista sobre trabalho">

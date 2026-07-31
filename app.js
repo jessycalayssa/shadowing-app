@@ -29,6 +29,7 @@ const state = {
   player: null,
   playerReady: false,
   repeatLoopTimer: null,
+  syncIntervalTimer: null,
   visibility: { en: true, pt: true, pron: true },
   pendingVideoId: null // usado entre "verificar link" e "colar transcrição"
 };
@@ -267,7 +268,8 @@ async function tryAutoFetchTranscript(videoId, originalUrl) {
    ========================================================================= */
 function openManualTranscriptScreen(videoId) {
   state.pendingVideoId = videoId;
-  document.getElementById("manual-transcript-input").value = "";
+  document.getElementById("input-en-transcript").value = "";
+  document.getElementById("input-pt-transcript").value = "";
   document.getElementById("input-activity-title").value = "";
   document.getElementById("manual-transcript-error").innerHTML = "";
   showScreen("screen-manual-transcript");
@@ -285,27 +287,114 @@ function parseTimeToSeconds(str) {
 
 /* Função pura: recebe o texto colado e devolve a lista de frases já
    estruturada (ou uma lista vazia se nada pôde ser entendido).
-   Fica separada da manipulação de tela para poder ser testada isoladamente. */
+
+   Aceita DOIS formatos:
+   1) O nosso formato completo (com tradução):
+      "0:00-0:03 | I usually wake up at five. | Eu geralmente acordo às cinco."
+   2) O formato que o próprio YouTube usa quando você clica em
+      "Mostrar transcrição" e copia direto de lá — sem tradução, e o tempo
+      pode vir na mesma linha do texto ou em uma linha separada:
+      "0:03 I usually wake up at five."
+      ou
+      "0:03"
+      "I usually wake up at five."
+*/
+const TIMESTAMP_ONLY_RE = /^(\d{1,2}(?::\d{2}){1,2})$/;
+const TIMESTAMP_PLUS_TEXT_RE = /^(\d{1,2}(?::\d{2}){1,2})\s+(.+)$/;
+
+/* Sobrepõe uma tradução colada linha a linha (por exemplo, o mesmo texto
+   colado no Google Tradutor) às frases já construídas. Se a quantidade de
+   linhas não bater, ainda assim não trava — só não substitui o aviso
+   padrão nas frases sem tradução correspondente. */
+function overlayTranslationLines(sentences, ptRaw) {
+  const ptLines = (ptRaw || "").split("\n").map(l => l.trim()).filter(Boolean);
+  if (ptLines.length === 0) return sentences;
+  return sentences.map((s, i) => ptLines[i] ? { ...s, pt: ptLines[i] } : s);
+}
+
+/* O painel de transcrição do YouTube às vezes cola, junto com o texto
+   visível, um "texto invisível" usado só por leitores de tela (ex: a
+   duração de cada trecho escrita por extenso, tipo "5 segundos"). Quando
+   a pessoa seleciona e copia o painel inteiro, esse texto invisível vem
+   junto colado nos números do tempo, bagunçando tudo (ex: "0:055 segundos").
+   Esta função limpa esse lixo antes de interpretar a transcrição. */
+function stripYouTubeAccessibilityNoise(raw) {
+  return raw
+    // "0:055 segundos" ou "0:1010 seconds" -> "0:05" / "0:10"
+    .replace(/(\d{1,2}:\d{2}(?::\d{2})?)\d{1,3}\s*(?:segundos?|seconds?)\b/gi, "$1")
+    // dígito solto grudado logo após um tempo válido (ex: "0:000" -> "0:00")
+    .replace(/(\d{1,2}:\d{2}(?::\d{2})?)\d{1,3}(?=[\s(])/g, "$1")
+    // garante um espaço entre o tempo e o texto, caso a limpeza acima
+    // tenha colado os dois (mas sem mexer em intervalos "0:00-0:03")
+    .replace(/(\d{1,2}:\d{2}(?::\d{2})?)(?=[^\s\d:\-])/g, "$1 ");
+}
+
 function buildSentencesFromTranscript(raw) {
+  raw = stripYouTubeAccessibilityNoise(raw);
   const lines = raw.split("\n").map(l => l.trim()).filter(Boolean);
+  if (lines.length === 0) return [];
+
+  // Se alguma linha tem "|", tratamos como o nosso formato completo
+  const usesPipeFormat = lines.some(l => l.includes("|"));
+
+  const rawCues = []; // { start, text }
+
+  if (usesPipeFormat) {
+    for (const line of lines) {
+      const parts = line.split("|").map(p => p.trim());
+      if (parts.length < 2) continue;
+      const [timeRange, en, pt] = parts;
+      const timeParts = timeRange.split("-").map(t => t.trim());
+      const start = parseTimeToSeconds(timeParts[0]);
+      if (start === null || !en) continue;
+      const explicitEnd = timeParts[1] ? parseTimeToSeconds(timeParts[1]) : null;
+      rawCues.push({ start, text: en, pt: pt || null, explicitEnd });
+    }
+  } else {
+    // Formato "nativo" do YouTube: timestamp e texto podem estar juntos
+    // na mesma linha, ou o timestamp sozinho numa linha e o texto na de baixo.
+    let pendingStart = null;
+    for (const line of lines) {
+      const onlyTime = line.match(TIMESTAMP_ONLY_RE);
+      if (onlyTime) {
+        pendingStart = parseTimeToSeconds(onlyTime[1]);
+        continue;
+      }
+      const timePlusText = line.match(TIMESTAMP_PLUS_TEXT_RE);
+      if (timePlusText) {
+        rawCues.push({ start: parseTimeToSeconds(timePlusText[1]), text: timePlusText[2], pt: null, explicitEnd: null });
+        pendingStart = null;
+        continue;
+      }
+      if (pendingStart !== null) {
+        rawCues.push({ start: pendingStart, text: line, pt: null, explicitEnd: null });
+        pendingStart = null;
+        continue;
+      }
+      // Linha sem nenhum tempo associado: se já existe uma frase em
+      // andamento, tratamos como continuação dela (texto que "quebrou"
+      // em duas linhas ao colar). Só é ignorada se vier antes de
+      // qualquer frase (ex: um cabeçalho tipo "Transcrição").
+      if (rawCues.length > 0) {
+        rawCues[rawCues.length - 1].text += " " + line;
+      }
+    }
+  }
+
+  // Converte para o formato final, calculando o "end" de cada frase como
+  // o início da próxima (ou +4s para a última)
   const sentences = [];
-
-  for (const line of lines) {
-    const parts = line.split("|").map(p => p.trim());
-    if (parts.length < 2) continue;
-
-    const [timeRange, en, pt] = parts;
-    const timeParts = timeRange.split("-").map(t => t.trim());
-    const start = parseTimeToSeconds(timeParts[0]);
-    const end = timeParts[1] ? parseTimeToSeconds(timeParts[1]) : (start !== null ? start + 4 : null);
-
-    if (start === null || !en) continue;
-
+  for (let i = 0; i < rawCues.length; i++) {
+    const cue = rawCues[i];
+    const next = rawCues[i + 1];
+    const end = cue.explicitEnd !== null && cue.explicitEnd !== undefined
+      ? cue.explicitEnd
+      : (next ? next.start : cue.start + 4);
     sentences.push({
-      start,
-      end: end !== null ? end : start + 4,
-      en,
-      pt: pt || "(tradução não informada)",
+      start: cue.start,
+      end: end > cue.start ? end : cue.start + 4,
+      en: cue.text,
+      pt: cue.pt || "(tradução não informada)",
       pron: "(pronúncia não informada)"
     });
   }
@@ -313,21 +402,24 @@ function buildSentencesFromTranscript(raw) {
 }
 
 function onBuildManualActivity() {
-  const raw = document.getElementById("manual-transcript-input").value.trim();
+  const enRaw = document.getElementById("input-en-transcript").value.trim();
+  const ptRaw = document.getElementById("input-pt-transcript").value.trim();
   const title = document.getElementById("input-activity-title").value.trim() || "Atividade sem nome";
   const errBox = document.getElementById("manual-transcript-error");
 
-  if (!raw) {
-    errBox.innerHTML = `<div class="msg msg-error">Cole ao menos uma linha de transcrição antes de continuar.</div>`;
+  if (!enRaw) {
+    errBox.innerHTML = `<div class="msg msg-error">Cole a transcrição em inglês antes de continuar.</div>`;
     return;
   }
 
-  const sentences = buildSentencesFromTranscript(raw);
+  let sentences = buildSentencesFromTranscript(enRaw);
 
   if (sentences.length === 0) {
-    errBox.innerHTML = `<div class="msg msg-error">Não conseguimos entender nenhuma linha. Confira o formato: minuto:segundo-minuto:segundo | frase em inglês | tradução.</div>`;
+    errBox.innerHTML = `<div class="msg msg-error">Não conseguimos entender o texto colado. Confira se copiou o painel "Mostrar transcrição" do YouTube corretamente.</div>`;
     return;
   }
+
+  sentences = overlayTranslationLines(sentences, ptRaw);
 
   const video = {
     id: "atividade-" + Date.now(),
@@ -355,6 +447,8 @@ function openShadowingScreen(video) {
   state.practicedSet = new Set(loadJSON("practiced_" + video.id, []));
   state.visibility = { en: true, pt: true, pron: true };
 
+  clearInterval(state.syncIntervalTimer);
+
   // Remove eventual aviso de erro de uma sessão anterior
   const oldError = document.querySelector(".player-wrap + .msg-error");
   if (oldError) oldError.remove();
@@ -374,7 +468,10 @@ function openShadowingScreen(video) {
       videoId: video.youtubeId,
       playerVars: { rel: 0 },
       events: {
-        onReady: () => { state.playerReady = true; },
+        onReady: () => {
+          state.playerReady = true;
+          startCaptionSync();
+        },
         onError: () => {
           replacePlayerWithErrorCard("Não foi possível carregar este vídeo agora. Você ainda pode ler a transcrição abaixo (os botões de reprodução ficam sem efeito neste caso).");
         }
@@ -392,6 +489,37 @@ function openShadowingScreen(video) {
       }
     }, 300);
   }
+}
+
+/* Descobre qual frase corresponde a um instante de tempo do vídeo.
+   A última frase da lista não tem "fim" rígido — qualquer tempo depois
+   do seu início ainda conta como dentro dela. Função pura, testável. */
+function findSentenceIndexForTime(sentences, t) {
+  for (let i = 0; i < sentences.length; i++) {
+    const s = sentences[i];
+    const isLast = i === sentences.length - 1;
+    if (t >= s.start && (isLast || t < s.end)) return i;
+  }
+  return 0; // antes da primeira frase (ex: vídeo ainda não chegou lá)
+}
+
+/* A cada fração de segundo, verifica o tempo real do vídeo e troca a
+   legenda exibida automaticamente — é isso que faz a legenda "acompanhar"
+   o vídeo em vez de ficar parada até alguém clicar em "próxima frase". */
+function startCaptionSync() {
+  clearInterval(state.syncIntervalTimer);
+  state.syncIntervalTimer = setInterval(() => {
+    if (!state.player || !state.playerReady || !state.currentVideo) return;
+    if (typeof state.player.getCurrentTime !== "function") return;
+
+    const t = state.player.getCurrentTime();
+    const idx = findSentenceIndexForTime(state.currentVideo.sentences, t);
+
+    if (idx !== state.currentSentenceIdx) {
+      state.currentSentenceIdx = idx;
+      renderSentence();
+    }
+  }, 300);
 }
 
 function restorePlayerWrap() {
@@ -468,6 +596,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   document.getElementById("btn-back-home").addEventListener("click", () => {
     clearInterval(state.repeatLoopTimer);
+    clearInterval(state.syncIntervalTimer);
     goHome();
   });
 
