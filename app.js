@@ -232,6 +232,7 @@ async function tryAutoFetchTranscript(videoId, originalUrl) {
       no_captions: "Este vídeo não tem nenhuma legenda disponível no YouTube.",
       no_english_captions: "Encontramos legendas neste vídeo, mas nenhuma em inglês.",
       empty_captions: "A legenda deste vídeo veio vazia — pode ser um problema temporário do YouTube.",
+      blocked_by_youtube: "O YouTube bloqueou essa busca automática agora (acontece às vezes com vídeos oficiais de música ou artistas). Não é falta de legenda — é uma proteção anti-robô do próprio YouTube. Tente de novo em alguns minutos, ou cole manualmente.",
       fetch_error: "Não foi possível buscar a transcrição agora (a busca automática pode estar indisponível)."
     };
     const reason = reasonMessages[data.reason] || "Não conseguimos obter a transcrição automaticamente.";

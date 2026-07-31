@@ -121,6 +121,21 @@ function parseVideoTitleFromHtml(html) {
   }
 }
 
+/* Detecta se a página recebida é uma "tela de verificação" do YouTube
+   (bloqueio anti-robô ou pedido de consentimento de cookies) em vez da
+   página de verdade do vídeo. Isso costuma acontecer quando o pedido vem
+   de um servidor na nuvem em vez de uma pessoa navegando normalmente. */
+function looksLikeBlockedPage(html) {
+  if (!html || html.length < 5000) return true;
+  const blockedSignals = [
+    "Our systems have detected unusual traffic",
+    "consent.youtube.com",
+    "recaptcha",
+    "unusual traffic from your computer network"
+  ];
+  return blockedSignals.some(signal => html.includes(signal));
+}
+
 async function fetchText(url) {
   const res = await fetch(url, { headers: YT_HEADERS });
   if (!res.ok) throw new Error("status_" + res.status);
@@ -140,6 +155,11 @@ exports.handler = async (event) => {
 
   try {
     const html = await fetchText(`https://www.youtube.com/watch?v=${videoId}&hl=en`);
+
+    if (looksLikeBlockedPage(html)) {
+      return { statusCode: 200, headers, body: JSON.stringify({ success: false, reason: "blocked_by_youtube" }) };
+    }
+
     const tracks = parseCaptionTracksFromHtml(html);
 
     if (!tracks || tracks.length === 0) {
@@ -192,4 +212,5 @@ if (typeof module !== "undefined") {
   module.exports.mergeSentences = mergeSentences;
   module.exports.decodeHtmlEntities = decodeHtmlEntities;
   module.exports.parseVideoTitleFromHtml = parseVideoTitleFromHtml;
+  module.exports.looksLikeBlockedPage = looksLikeBlockedPage;
 }
