@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<!-- Necessário para o player do YouTube não dar "Erro 153" -->
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Shadow &amp; Speak — pratique inglês com vídeos do YouTube</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div class="app-shell">
+
+  <header class="top-bar">
+    <div class="brand">
+      <span class="brand-heart">♡</span>
+      Shadow &amp; Speak
+    </div>
+  </header>
+
+  <main>
+
+    <!-- =================== TELA 1: HOME =================== -->
+    <section id="screen-home" class="screen active">
+      <h1>Cole um vídeo do YouTube para praticar</h1>
+      <p class="subtitle">Vamos conferir se ele pode ser usado antes de montar a atividade.</p>
+
+      <div class="card">
+        <label for="input-youtube-link">Link do YouTube</label>
+        <input type="text" id="input-youtube-link" placeholder="https://www.youtube.com/watch?v=...">
+        <div class="btn-row">
+          <button class="btn btn-primary" id="btn-check-link">Verificar vídeo</button>
+        </div>
+        <div id="link-check-status"></div>
+      </div>
+
+      <div class="card">
+        <h2>Seus vídeos</h2>
+        <p class="small-note" id="empty-videos-note" style="display:none;">Você ainda não tem vídeos salvos. Cole um link acima para começar, ou use o exemplo abaixo.</p>
+        <div class="video-grid" id="video-grid"></div>
+      </div>
+    </section>
+
+    <!-- =================== TELA 2: TRANSCRIÇÃO MANUAL =================== -->
+    <section id="screen-manual-transcript" class="screen">
+      <h1>Criar atividade a partir do link</h1>
+      <div class="card">
+        <div class="msg msg-info">
+          Não conseguimos obter a transcrição automaticamente de forma confiável para links do YouTube em geral.
+          Cole abaixo um pequeno trecho da transcrição (uma frase por linha) para montar a atividade.
+        </div>
+        <p class="small-note">
+          Formato de cada linha: <code>minuto:segundo-minuto:segundo | frase em inglês | tradução</code><br>
+          Exemplo: <code>0:00-0:03 | I usually wake up at five. | Eu geralmente acordo às cinco.</code>
+        </p>
+        <textarea class="manual-transcript" id="manual-transcript-input" placeholder="0:00-0:03 | I usually wake up at five. | Eu geralmente acordo às cinco."></textarea>
+        <div class="field" style="margin-top:14px;">
+          <label for="input-activity-title">Nome desta atividade (para você reconhecer depois)</label>
+          <input type="text" id="input-activity-title" placeholder="Ex: Entrevista sobre trabalho">
+        </div>
+        <div id="manual-transcript-error"></div>
+        <div class="btn-row">
+          <button class="btn btn-primary" id="btn-build-manual-activity">Criar atividade</button>
+          <button class="btn btn-ghost" id="btn-cancel-manual">Voltar</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- =================== TELA 3: SHADOWING =================== -->
+    <section id="screen-shadowing" class="screen">
+      <button class="btn btn-ghost btn-sm" id="btn-back-home">&larr; Voltar</button>
+      <h1 id="shadowing-title" style="margin-top:14px;"></h1>
+
+      <div class="player-wrap">
+        <div id="yt-player"></div>
+      </div>
+
+      <div class="progress-bar-outer"><div class="progress-bar-inner" id="progress-bar" style="width:0%;"></div></div>
+      <div class="progress-label" id="progress-label">0 de 0 frases praticadas</div>
+
+      <div class="caption-panel">
+        <div class="sentence-index" id="sentence-index-label">Frase 1 de 5</div>
+        <div class="caption-en" id="text-en"></div>
+        <div class="caption-pt" id="text-pt"></div>
+        <div class="caption-pron" id="text-pron"></div>
+        <div class="pron-note">Pronúncia facilitada — aproximação, não representa perfeitamente os sons do inglês.</div>
+
+        <div class="toggle-row">
+          <button class="toggle-btn" id="toggle-en" data-visible="true">Inglês</button>
+          <button class="toggle-btn" id="toggle-pt" data-visible="true">Tradução</button>
+          <button class="toggle-btn" id="toggle-pron" data-visible="true">Pronúncia</button>
+        </div>
+      </div>
+
+      <div class="controls-grid">
+        <button class="btn btn-secondary btn-sm" id="btn-play">▶ Reproduzir</button>
+        <button class="btn btn-secondary btn-sm" id="btn-pause">⏸ Pausar</button>
+        <button class="btn btn-ghost btn-sm" id="btn-back5">⏪ -5s</button>
+        <button class="btn btn-ghost btn-sm" id="btn-repeat-sentence">🔁 Repetir frase</button>
+        <button class="btn btn-ghost btn-sm" id="btn-repeat-3x">🔁×3 Repetir 3x</button>
+        <button class="btn btn-ghost btn-sm" id="btn-prev-sentence">⟨ Anterior</button>
+        <button class="btn btn-ghost btn-sm" id="btn-next-sentence">Próxima ⟩</button>
+        <button class="btn btn-primary btn-sm" id="btn-mark-practiced">✓ Praticada</button>
+      </div>
+    </section>
+
+  </main>
+</div>
+
+<script src="data.js"></script>
+<script src="https://www.youtube.com/iframe_api"></script>
+<script src="app.js"></script>
+</body>
+</html>

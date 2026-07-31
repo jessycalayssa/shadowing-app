@@ -1,0 +1,5 @@
+# Este arquivo diz ao Netlify onde encontrar a "função na nuvem"
+# que busca a transcrição automaticamente. Não precisa editar nada aqui.
+
+[functions]
+  directory = "netlify/functions"
